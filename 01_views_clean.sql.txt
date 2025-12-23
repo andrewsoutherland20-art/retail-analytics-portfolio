@@ -1,0 +1,96 @@
+-- 01_views_clean.sql
+-- Clean, analysis-ready views for Global Electronics Retailer project
+
+DROP VIEW IF EXISTS v_sales_clean;
+DROP VIEW IF EXISTS v_products_clean;
+DROP VIEW IF EXISTS v_customers_clean;
+DROP VIEW IF EXISTS v_stores_clean;
+DROP VIEW IF EXISTS v_exchange_rates_clean;
+DROP VIEW IF EXISTS v_fact_sales_usd;
+
+-- SALES (clean dates + consistent column names)
+CREATE VIEW v_sales_clean AS
+SELECT
+  "Order Number"    AS order_number,
+  "Line Item"       AS line_item,
+  date("Order Date")      AS order_date,
+  date("Delivery Date")   AS delivery_date,
+  CustomerKey       AS customer_key,
+  StoreKey          AS store_key,
+  ProductKey        AS product_key,
+  Quantity          AS quantity,
+  "Currency Code"   AS currency_code
+FROM Sales;
+
+-- PRODUCTS (convert unit cost/price to numeric)
+CREATE VIEW v_products_clean AS
+SELECT
+  ProductKey AS product_key,
+  "Product Name" AS product_name,
+  Brand AS brand,
+  Color AS color,
+  CAST(REPLACE("Unit Cost USD",  '$','') AS REAL)  AS unit_cost_usd,
+  CAST(REPLACE("Unit Price USD", '$','') AS REAL)  AS unit_price_usd,
+  SubcategoryKey AS subcategory_key,
+  Subcategory AS subcategory,
+  CategoryKey AS category_key,
+  Category AS category
+FROM Products;
+
+-- CUSTOMERS
+CREATE VIEW v_customers_clean AS
+SELECT
+  CustomerKey AS customer_key,
+  Gender AS gender,
+  Name AS customer_name,
+  City AS city,
+  "State Code" AS state_code,
+  State AS state,
+  "Zip Code" AS zip_code,
+  Country AS country,
+  Continent AS continent
+FROM Customers;
+
+-- STORES
+CREATE VIEW v_stores_clean AS
+SELECT
+  StoreKey AS store_key,
+  Country AS store_country,
+  State AS store_state,
+  "Square Meters" AS store_square_meters,
+  date("Open Date") AS store_open_date
+FROM Stores;
+
+-- EXCHANGE RATES
+CREATE VIEW v_exchange_rates_clean AS
+SELECT
+  date(Date) AS rate_date,
+  Currency AS currency_code,
+  Exchange AS exchange_rate_to_usd
+FROM Exchange_Rates;
+
+-- FACT SALES (USD revenue using USD product price)
+-- Note: product prices are in USD already, so this is a clean default.
+CREATE VIEW v_fact_sales_usd AS
+SELECT
+  s.order_number,
+  s.line_item,
+  s.order_date,
+  s.delivery_date,
+  s.customer_key,
+  s.store_key,
+  s.product_key,
+  s.quantity,
+  p.product_name,
+  p.brand,
+  p.color,
+  p.subcategory,
+  p.category,
+  p.unit_cost_usd,
+  p.unit_price_usd,
+  (s.quantity * p.unit_price_usd) AS revenue_usd,
+  (s.quantity * p.unit_cost_usd)  AS cogs_usd,
+  ((s.quantity * p.unit_price_usd) - (s.quantity * p.unit_cost_usd)) AS gross_profit_usd
+FROM v_sales_clean s
+JOIN v_products_clean p
+  ON s.product_key = p.product_key;
